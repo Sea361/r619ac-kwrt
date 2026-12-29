@@ -1,0 +1,61 @@
+#!/bin/sh
+# R619AC custom defaults, runs once at first boot.
+# Hostname, LAN address, LAN IPv6 off, SYN-flood protection off,
+# HTTPS redirect, wireless preset reinforcement.
+# Root password hash and Wi-Fi key are preset per user decision
+# 2026-12-29 (repo is public; move to Actions secret for final build).
+# Wireless is platform-independent: no preset etc/config/wireless
+# (ath10k radio paths differ from the Newifi template). Every
+# detected wifi-device/wifi-iface is configured below; band and
+# htmode stay at the detected defaults.
+
+# Root password (SHA512-crypt hash preset)
+sed -i 's|^root:[^:]*:|root:$6$iO/JDQVtO3lwb1ML$P7WAWyc4v4s7vzzlcNcADRMjAbtlgHvbZGvUHEz7AuFJcfcsi0hSOrHI5Jl4ciLMA5f98Vz9vEy/.boT.rEYb1:|' /etc/shadow
+
+# Hostname
+uci set system.@system[0].hostname='iKuai'
+uci commit system
+
+# LAN IPv4 address, IPv6 prefix assignment off
+uci set network.lan.ipaddr='192.168.168.1'
+uci set network.lan.netmask='255.255.255.0'
+uci set network.lan.ip6assign='0'
+uci commit network
+
+# LAN IPv6 services off: RA, DHCPv6, NDP proxy
+uci set dhcp.lan.ra='disabled' 2>/dev/null || true
+uci set dhcp.lan.dhcpv6='disabled' 2>/dev/null || true
+uci set dhcp.lan.ndp='disabled' 2>/dev/null || true
+uci set dhcp.lan.ra_management='0' 2>/dev/null || true
+uci commit dhcp 2>/dev/null || true
+
+# Firewall: SYN-flood protection off
+uci set firewall.@defaults[0].synflood_protect='0' 2>/dev/null || true
+uci commit firewall 2>/dev/null || true
+
+
+# Redirect HTTP to HTTPS for LuCI (uhttpd generates a self-signed cert
+# on first boot via px5g, which is included in the image)
+uci set uhttpd.main.redirect_https='1' 2>/dev/null || true
+uci commit uhttpd 2>/dev/null || true
+
+# Wireless devices: channel auto, country CN, enabled. Band/htmode
+# are left at the detected defaults (ath10k on IPQ4019).
+for dev in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^=.]*\)=wifi-device/\1/p"); do
+	uci set wireless."$dev".channel='auto' 2>/dev/null || true
+	uci set wireless."$dev".country='CN' 2>/dev/null || true
+	uci set wireless."$dev".disabled='0' 2>/dev/null || true
+done
+
+# Wireless interfaces: same SSID, WPA2/WPA3 mixed encryption, preset key.
+for iface in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^=.]*\)=wifi-iface/\1/p"); do
+	uci set wireless."$iface".network='lan' 2>/dev/null || true
+	uci set wireless."$iface".mode='ap' 2>/dev/null || true
+	uci set wireless."$iface".ssid='iKuai' 2>/dev/null || true
+	uci set wireless."$iface".encryption='sae-mixed' 2>/dev/null || true
+	uci set wireless."$iface".key='88888888' 2>/dev/null || true
+	uci set wireless."$iface".disabled='0' 2>/dev/null || true
+done
+uci commit wireless 2>/dev/null || true
+
+exit 0
